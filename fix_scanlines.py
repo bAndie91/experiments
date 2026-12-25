@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
-"""Repair horizontal ADF scanner lines in colour scans of text.
+"""Repair horizontal and vertical ADF scanner lines in colour scans of text.
 
 A defective line rarely kills all three colour channels, so each damaged row is
 rebuilt from its least damaged channel, matched to the brightness of the clean
-rows above and below. All other rows stay as they are.
+rows above and below. Columns are handled the same way, on the transposed
+image. Everything else stays as it is.
 
 usage: fix_scanlines.py scan.jpg [scan2.jpg ...]   -> scan-fixed.png ...
+
+
+Alternative
+---
+
+magick deadpixel.jpg -channel B -separate +channel \
+    \( +clone -morphology Dilate Rectangle:201x1 \) \
+    -compose DivideDst -composite -level 10%,88% fixed.png
 """
 import sys
 from pathlib import Path
@@ -60,7 +69,9 @@ for name in sys.argv[1:]:
     src = Path(name)
     with Image.open(src) as im:
         dpi = im.info.get("dpi")
-        fixed, bands = repair(np.asarray(im.convert("RGB")))
+        fixed, rows = repair(np.asarray(im.convert("RGB")))
+    fixed, columns = repair(fixed.transpose(1, 0, 2))
+    fixed = fixed.transpose(1, 0, 2)
     dst = src.with_name(src.stem + "-fixed.png")
     Image.fromarray(fixed).save(dst, **({"dpi": dpi} if dpi else {}))
-    print(f"{dst}: repaired rows {bands}")
+    print(f"{dst}: repaired rows {rows}, columns {columns}")
